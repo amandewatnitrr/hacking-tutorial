@@ -9,6 +9,10 @@
     - [Why is authentication important?](#why-is-authentication-important)
     - [Authentication System Design](#authentication-system-design)
     - [Authentication System Design Considerations](#authentication-system-design-considerations)
+    - [Software Component](#software-component)
+      - [User Identity Token](#user-identity-token)
+      - [Authentication Protocols](#authentication-protocols)
+    - [OAuth 2.0](#oauth-20)
 
 ---
 
@@ -252,3 +256,131 @@ flowchart TD
   - **Something you are:** This is something that the user is, like a fingerprint, facial recognition, voice recognition or biometric data. This form of authentication is often used in conjunction with something you know or something you have for multi-factor authentication.
 
 - When designing an authentication system, it is important to consider the right authentication factors for the system. And, there are some considerations that need to be taken into account. 
+
+- Selecting Authentication Type: When designing an authentication system, it is important to consider the right authentication factors for the system. And, there are some considerations that need to be taken into account.
+
+  - **Feasibility**: The feasibility of implementing a particular authentication factor should be considered. For example, if the system is designed for mobile devices, then biometric authentication may be more feasible than something you have.
+
+  - **Ease of Use**: The ease of use of a particular authentication factor should be considered. For example, if the system is designed for a wide range of users, then something you know may be more user-friendly than something you are. Imagine a user who owns a smartphone but is not tech-savvy, and is not familiar with biometric authentication. In this case, something you know may be more user-friendly than something you are, in this case you would use something like pin or password.
+
+  - **Sensitivity of Data**: The sensitivity of the data being protected should be considered. For example, if the system is designed to protect sensitive financial data, then multi-factor authentication may be more appropriate than single-factor authentication.
+
+- For extremely sensitive data, it is recommended to use multi-factor authentication (MFA), which combines two or more authentication factors to provide an additional layer of security. For example, a user may be required to enter a password (something they know) and provide a fingerprint scan (something they are) to access the system.
+
+- When choosing Authentication Engine, make sure it supports MFA, and is compatible with the latest technologies in use. It should also be flexible enough to support various authentication methods, and should be easy to manage and monitor. You don't want to find yourself in a situation where you have to change the authentication engine because it doesn't support the latest technologies or when authentication requirements change. So, make sure you choose an authentication engine that is flexible and can adapt to changing requirements.
+
+- This should all come from out of the box, and you should not have to do any custom development for it. If you have to do custom development for it, then it's a sign that the authentication engine is not flexible enough to support your requirements.
+
+### Software Component
+
+- The Software Component must know who it is working with whether it's human, computer, other software etc.
+
+- The Software Component should never allow annonymous access to the application or data. It should always require authentication and authorization before granting access to any resources.
+
+
+
+- Now, let's take the scenario of Auth Owned User Store Authentication Engine, where the Authentication Engine interact directly with the User Store, and the User details are passed to the Software Component after successful authentication. So, is there criteria for how User details should be passed to the Software Component? Yes, there are some criteria that need to be considered when passing user details from the Authentication Engine to the Software Component, and that's User Token also known as Session Token or JWT (JSON Web Token) or User Identity Token.
+
+    ```mermaid
+    flowchart LR
+        U([User]) -->|1. User Authenticates| AE
+
+        subgraph AE_ENV ["Authentication Engine Environment"]
+            AE["Authentication Engine"]
+            US[("User Store\n(auth data only)")]
+            AE <-->|2. User details verified| US
+        end
+
+        AE -->|3. User passed to component| SC["Software Component"]
+        SC -.->|Access granted| US
+    ```
+
+#### User Identity Token
+
+- The User Token is a secure way to pass user details from the Authentication Engine to the Software Component, and it contains information about the authenticated user, such as their username, roles, and permissions.
+
+- It contains the data generated from the Authentication Engine. And, it's most important attribute of this token is that it must be secure. If it's not secure, then it can be tampered with, and the Software Component will not be able to trust the user details passed to it. So, it's important to ensure that the User Token is secure, and cannot be tampered with.
+
+- These User tokens must be standard based so that it is compatible with the latest technologies in use, and can be easily integrated with other systems. Some of the popular standards for User Tokens are JWT (JSON Web Token), SAML (Security Assertion Markup Language), and OAuth (Open Authorization).
+
+ The Authentication protocols exist for this very reason.
+
+#### Authentication Protocols
+
+- Authentication protocols basically defines 3 things:
+
+  - Participants in the Authentication process
+  - Flow of the Authentication process
+  - Format of the data passed
+
+- Authentication protocols in use today include:
+
+  - NTLM (NT LAN Manager): An older authentication protocol used in Windows environments. It is considered less secure than modern protocols and is being phased out in favor of more secure alternatives.
+  - Kerberos: A network authentication protocol that uses tickets to allow nodes to prove their identity securely. It is widely used in enterprise environments and provides strong security features.
+  - OAuth 2.0: An open standard for access delegation commonly used for token-based authentication and authorization on the internet. It allows users to grant third-party applications limited access to their resources without sharing their credentials.
+
+### OAuth 2.0
+
+>[!IMPORTANT]
+> OAuth 2.0 is a open standard for access delegation commonly used for token-based authentication and authorization on the internet. It allows users to grant third-party applications limited access to their resources without sharing their credentials.
+
+- Standard protocol for authnetication and authorization. It is mainly used in web-based applications. OAuth 2.0 has many moving problems and is quite complicated to implement.
+
+- Let's go through the components of OAuth 2.0:
+
+  <table>
+    <thead>
+      <tr>
+        <th>Component</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>User</td>
+        <td>The component who wants to access protected resources in the API. Can be a Software or actual human user</td>
+      </tr>
+      <tr>
+        <td>Client Application</td>
+        <td>The Client Application is Application accessing the API, so the user is using the client app in order to access the API on the server</td>
+      </tr>
+      <tr>
+        <td>Authorization Server</td>
+        <td>Authorizes the user for the Client Application</td>
+      </tr>
+      <tr>
+        <td>Resource Server</td>
+        <td>The API being accessed.</td>
+      </tr>
+    </tbody>
+  </table>
+
+- Here's a diagram showing the flow of OAuth 2.0:
+
+  ```mermaid
+  sequenceDiagram
+      autonumber
+      actor U as User
+      participant C as Client Application
+      participant AS as Authorization Server
+      participant RS as Resource Server (API)
+
+      U->>C: Wants to access protected resource
+      C->>AS: Redirect user to /authorize<br/>(client_id, redirect_uri, scope, state)
+      AS->>U: Show login & consent screen
+      U->>AS: Authenticate & grant consent
+      AS->>C: Redirect back with Authorization Code
+      C->>AS: Exchange code for token<br/>(code, client_id, client_secret)
+      AS->>AS: Validate code & client credentials
+      AS->>C: Access Token (+ optional Refresh Token)
+      C->>RS: API request with<br/>Authorization: Bearer access_token
+      RS->>RS: Validate token (signature, expiry, scope)
+      RS->>C: Protected resource
+      C->>U: Display data
+
+      Note over C,AS: When Access Token expires
+      C->>AS: Refresh Token
+      AS->>C: New Access Token
+  ```
+
+  ![](../imgs/oauth-flow-4k.gif)
