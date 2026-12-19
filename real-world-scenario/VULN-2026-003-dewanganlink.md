@@ -1,5 +1,8 @@
 # VULN-2026-003 — dewanganlink.in security issues
 
+>[!IMPORTANT]
+> The Website has fixed the issues reported here. Without any rewards, feel free to use the exploits if you want. No reward was provided for this report.
+
 Site: https://dewanganlink.in
 Backend: https://dewanganlink.in/matro/admin/plug/api/ (PHP 8.3.35)
 Admin panel: https://dewanganlink.in/matro/admin/ (publicly reachable, redirects to `?login`)
