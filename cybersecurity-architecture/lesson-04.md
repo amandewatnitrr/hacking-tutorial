@@ -383,4 +383,4 @@ flowchart TD
       AS->>C: New Access Token
   ```
 
-  ![](../imgs/oauth-flow-4k.gif)
+  ![](../imgs/oauth-flow-1080p.gif)
