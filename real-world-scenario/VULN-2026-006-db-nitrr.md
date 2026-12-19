@@ -398,6 +398,47 @@ curl -sI "https://db.nitrr.ac.in/" | grep "X-Powered-By"
 # Re-run Step 4 — the string should now stay quoted.
 ```
 
+### Public PoC exploit — full working demo with Docker
+
+A public proof-of-concept exploit exists and demonstrates end-to-end SQL injection auth bypass:
+
+**Repo:** https://github.com/0xVyper/CVE-2026-151070-PoC
+**Author:** Thales Matheus Vasconcelos (@0xVyper)
+**License:** MIT
+**What it does:** Logs in as `admin` without knowing the password by exploiting the gb18030 escaping bypass. Includes a Docker lab that runs vulnerable (8.4.28) vs patched (8.4.29) PHP side by side.
+
+```bash
+# Clone and run the full exploit demo in an isolated Docker environment:
+git clone https://github.com/0xVyper/CVE-2026-151070-PoC && cd CVE-2026-151070-PoC
+docker compose up --build --abort-on-container-exit
+# Watch the output — it demonstrates the auth bypass succeeding on vulnerable PHP
+# and failing on patched PHP. No production data is touched.
+docker compose down -v
+```
+
+### Public scanner — check db.nitrr.ac.in remotely without exploiting
+
+**Repo:** https://github.com/an00byss/php-CVE-2026-151070-checker
+**What it does:** Reads PHP version from HTTP headers. Non-intrusive, sends no exploit payloads.
+
+```bash
+# Install and scan:
+git clone https://github.com/an00byss/php-CVE-2026-151070-checker
+cd php-CVE-2026-151070-checker
+python3 cve_2026_151070_scanner.py -t db.nitrr.ac.in
+# Expected output: VULNERABLE (PHP/8.3.26 < 8.3.38)
+
+# Scan with JSON report:
+python3 cve_2026_151070_scanner.py -t db.nitrr.ac.in --json report.json
+```
+
+### Qualys detection (if your team uses Qualys VMDR)
+
+```
+QIDs: 520534, 6060310, 6060305, 39053
+Search: vulnerabilities. vulnerability.cveIds: [CVE-2026-151070]
+```
+
 ### Evidence
 
 NVD API response: [`db_nitrr_evidence/cve_2026_151070_nvd.json`](db_nitrr_evidence/cve_2026_151070_nvd.json)
@@ -579,6 +620,28 @@ sudo systemctl restart apache2
 # Re-run Step 3 — no segfault on patched version
 ```
 
+### Qualys local detection commands (run via SSH on the server)
+
+From the [Qualys root cause analysis](https://blog.qualys.com/product-tech/2026/12/18/php-december-2026-security-release-root-cause-analysis-and-qualys-detection):
+
+```bash
+# 1. Confirm PHP version
+php -v
+# Must show >= 8.3.38 to be safe
+
+# 2. Confirm mod_php is loaded (not FPM)
+apachectl -M 2>/dev/null | grep -i php
+# If output shows "php_module" → mod_php is active → VULNERABLE to this CVE
+
+# 3. Check if ErrorDocument points to PHP (also relevant to Finding 12)
+grep -RniE "ErrorDocument.*\.php" /etc/apache2 /etc/httpd 2>/dev/null
+# Any match = PHP handles error pages = attack surface for CVE-2026-150630 and CVE-2026-151113
+
+# 4. Check installed PHP packages (Debian)
+dpkg -l | grep -E "^ii\s+(php|libapache2-mod-php)"
+# libapache2-mod-php present = mod_php installed
+```
+
 ### Evidence
 
 NVD API response: [`db_nitrr_evidence/cve_2026_150630_nvd.json`](db_nitrr_evidence/cve_2026_150630_nvd.json)
@@ -587,6 +650,7 @@ NVD API response: [`db_nitrr_evidence/cve_2026_150630_nvd.json`](db_nitrr_eviden
 
 - NVD: https://nvd.nist.gov/vuln/detail/CVE-2026-150630
 - Red Hat: https://access.redhat.com/security/cve/cve-2026-150630
+- Qualys detection: https://blog.qualys.com/product-tech/2026/12/18/php-december-2026-security-release-root-cause-analysis-and-qualys-detection
 
 ---
 
