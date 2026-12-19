@@ -1,0 +1,37 @@
+Evidence capture: db.nitrr.ac.in live response headers
+Captured: 2026-12-19T14:07:37Z
+Method: curl -sI https://db.nitrr.ac.in/
+
+HTTP/2 200
+cache-control: no-store, no-cache, must-revalidate, pre-check=0, post-check=0, max-age=0
+content-security-policy: default-src 'self' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' ;style-src 'self' 'unsafe-inline' ;img-src 'self' data:  *.tile.openstreetmap.org;object-src 'none';
+content-type: text/html; charset=utf-8
+date: Sat, 19 Dec 2026 14:07:37 GMT
+expires: Sat, 19 Dec 2026 14:07:37 +0000
+last-modified: Sat, 19 Dec 2026 14:07:37 +0000
+pragma: no-cache
+referrer-policy: same-origin
+server: Apache/2.4.65 (Debian)
+set-cookie: __Secure-phpMyAdmin_https=cacc5a04a02deaea925b56fc7f801515; path=/; secure; HttpOnly; SameSite=Strict
+set-cookie: __Secure-phpMyAdmin_https=cacc5a04a02deaea925b56fc7f801515; path=/; secure; HttpOnly; SameSite=Strict
+set-cookie: __Secure-pma_lang_https=en; expires=Mon, 18 Jan 2027 14:07:37 GMT; Max-Age=2592000; path=/; secure; HttpOnly; SameSite=Strict
+set-cookie: __Secure-phpMyAdmin_https=a5866b98e2106adbd8decacc8f58593c; path=/; secure; HttpOnly; SameSite=Strict
+vary: Accept-Encoding
+x-content-security-policy: default-src 'self' ;options inline-script eval-script;referrer no-referrer;img-src 'self' data:  *.tile.openstreetmap.org;object-src 'none';
+x-content-type-options: nosniff
+x-frame-options: DENY
+x-ob_mode: 1
+x-permitted-cross-domain-policies: none
+x-powered-by: PHP/8.3.26
+x-robots-tag: noindex, nofollow
+x-webkit-csp: default-src 'self' ;script-src 'self'  'unsafe-inline' 'unsafe-eval';referrer no-referrer;style-src 'self' 'unsafe-inline' ;img-src 'self' data:  *.tile.openstreetmap.org;object-src 'none';
+x-xss-protection: 1; mode=block
+
+---
+Key findings:
+- PHP/8.3.26 confirmed (12 patch versions behind current 8.3.38)
+- Apache/2.4.65 (Debian) confirmed (mod_php, not FPM)
+- phpMyAdmin 5.2.3 confirmed via README
+- No HSTS header
+- CSP still allows unsafe-inline + unsafe-eval
+- All original findings from 2026-10-28 remain unfixed

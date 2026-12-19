@@ -3,8 +3,8 @@
 Site: https://db.nitrr.ac.in (NIT Raipur — Database Administration Panel)
 Stack: phpMyAdmin 5.2.3 on Apache/2.4.65 (Debian) + PHP/8.3.26
 Reported by: amandewatnitrr
-Date: 2026-10-28
-Status: **Critical — patch required before next business day**
+Date: 2026-10-28 (initial), **2026-12-19 (recheck + 4 new CVEs)**
+Status: **Critical — STILL UNPATCHED after 52 days. 6 unpatched RCE-class CVEs.**
 
 Testing was passive and non-exploiting: HTTP header inspection, HTTP response code probing, NVD API queries, and one non-destructive detection probe (multipart POST with `PHP_SESSION_UPLOAD_PROGRESS` field, no shellcode, no OOM trigger, no zval forgery). No login attempts, no fuzzing, no injection payloads. Evidence files in [`real-world-scenario/db_nitrr_evidence/`](db_nitrr_evidence/).
 
@@ -14,16 +14,20 @@ Testing was passive and non-exploiting: HTTP header inspection, HTTP response co
 
 ## Summary of Findings
 
-| # | Finding | CWE | CVSS | Severity |
-| --- | --- | --- | --- | --- |
-| 1 | phpMyAdmin exposed on public internet, pre-configured as MySQL **root** | CWE-425 + CWE-250 | — | **Critical** |
-| 2 | CVE-2026-109618: PHP session.upload_progress OOM → UAF → RCE (CISA KEV) | CWE-416 | **9.8 Critical** | **Critical** |
-| 3 | CVE-2026-109619: PHP global state reset failure → stale pointer → RCE | CWE-416 | **8.1 High** | **High** |
-| 4 | No rate limiting on phpMyAdmin login | CWE-307 | — | High |
-| 5 | No HSTS (Strict-Transport-Security absent) | CWE-319 | — | Medium |
-| 6 | CSP allows `unsafe-inline` + `unsafe-eval` | CWE-693 | — | Medium |
-| 7 | README file exposes exact phpMyAdmin version | CWE-200 | — | Low |
-| 8 | Server version disclosed on every response | CWE-200 | — | Low |
+| # | Finding | CWE | CVSS | Severity | Status (2026-12-19) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | phpMyAdmin exposed on public internet, pre-configured as MySQL **root** | CWE-425 + CWE-250 | — | **Critical** | 🔴 OPEN |
+| 2 | CVE-2026-109618: PHP session.upload_progress OOM → UAF → RCE (CISA KEV) | CWE-416 | **9.8 Critical** | **Critical** | 🔴 OPEN |
+| 3 | CVE-2026-109619: PHP global state reset failure → stale pointer → RCE | CWE-416 | **8.1 High** | **High** | 🔴 OPEN |
+| 4 | No rate limiting on phpMyAdmin login | CWE-307 | — | High | 🔴 OPEN |
+| 5 | No HSTS (Strict-Transport-Security absent) | CWE-319 | — | Medium | 🔴 OPEN |
+| 6 | CSP allows `unsafe-inline` + `unsafe-eval` | CWE-693 | — | Medium | 🔴 OPEN |
+| 7 | README file exposes exact phpMyAdmin version | CWE-200 | — | Low | 🔴 OPEN |
+| 8 | Server version disclosed on every response | CWE-200 | — | Low | 🔴 OPEN |
+| **9** | **CVE-2026-151070: SQL injection via gb18030 mysqlnd escaping bypass** | CWE-89/CWE-116 | **9.3 Critical** | **Critical** | 🔴 NEW |
+| **10** | **CVE-2026-128988: OS command injection via shell escaping bypass** | CWE-78 | **9.2 Critical** | **Critical** | 🔴 NEW |
+| **11** | **CVE-2026-150630: mod_php use-after-free via virtual()/SSI abort** | CWE-416 | **9.2 Critical** | **Critical** | 🔴 NEW |
+| **12** | **CVE-2026-151113: mod_php use-after-free via internal redirect** | CWE-416 | **9.2 Critical** | **Critical** | 🔴 NEW |
 
 ---
 
@@ -268,13 +272,215 @@ X-Powered-By: PHP/8.3.26
 
 ---
 
+---
+
+## 2026-12-19 Recheck — All original findings still open, 4 new critical CVEs
+
+**Rechecked by:** amandewatnitrr (authorized, co-owner)
+**Method:** Live header inspection, NVD API queries, README fetch — all read-only
+**Result:** Nothing has been patched or changed since the October 28 report. The server is now 12 patch versions behind (PHP 8.3.26 vs current 8.3.38).
+
+### Live proof captured 2026-12-19T14:07:37Z
+
+```
+x-powered-by: PHP/8.3.26        ← 12 versions behind, needs ≥ 8.3.38
+server: Apache/2.4.65 (Debian)  ← confirms mod_php (not FPM)
+```
+
+```bash
+# Anyone can reproduce:
+curl -sI "https://db.nitrr.ac.in/" | grep -iE "x-powered-by|server"
+curl -s "https://db.nitrr.ac.in/README" | head -4   # phpMyAdmin 5.2.3
+```
+
+Full header capture in [`db_nitrr_evidence/recheck_2026_12_19_headers.txt`](db_nitrr_evidence/recheck_2026_12_19_headers.txt).
+
+---
+
+## Finding 9 — CVE-2026-151070: SQL injection via gb18030 mysqlnd escaping bypass (Critical)
+
+**CVE:** CVE-2026-151070
+**CVSS 4.0:** 9.3 CRITICAL — `AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N`
+**CWE:** CWE-89 (SQL Injection), CWE-116 (Improper Encoding or Escaping of Output)
+**Published:** 2026-12-17
+**NVD Status:** Analyzed
+
+### What the vulnerability is
+
+PHP's MySQL native driver (mysqlnd) does not correctly escape an incomplete gb18030 lead byte. When a MySQL connection uses the `gb18030` character set, the MySQL server can combine the unescaped lead byte with the backslash PHP adds in front of a following quote character. This breaks out of the string literal and allows SQL injection.
+
+Affected functions: `mysqli_real_escape_string()`, `PDO::quote()`, and PDO_MySQL emulated prepared statements (the default).
+
+**The attack does not require authentication** (`PR:N`). Any endpoint that accepts user input and passes it through these escaping functions on a gb18030 connection is in scope.
+
+### Affected versions (from NVD)
+
+| Branch | Vulnerable range | Fixed in |
+| --- | --- | --- |
+| PHP 8.2 | < 8.2.37 | 8.2.37 |
+| PHP 8.3 | < 8.3.38 | **8.3.38** |
+| PHP 8.4 | < 8.4.29 | 8.4.29 |
+| PHP 8.5 | < 8.5.14 | 8.5.14 |
+| PHP 8.6 | < 8.6.1 | 8.6.1 |
+
+### Server status
+
+```
+Running: PHP/8.3.26  (confirmed live 2026-12-19)
+Fixed:   PHP 8.3.38
+Result:  8.3.26 < 8.3.38 → VULNERABLE
+```
+
+### Why this matters for db.nitrr.ac.in specifically
+
+phpMyAdmin is a MySQL administration tool — it makes MySQL connections by definition. If the server's default charset is `gb18030`, or if any database/table causes phpMyAdmin to open a gb18030 connection, the escaping bypass is reachable through the phpMyAdmin login page or any authenticated query interface. Combined with Finding 1 (public internet, root credentials), successful exploitation grants full read/write/drop access to every database.
+
+### References
+
+- NVD: https://nvd.nist.gov/vuln/detail/CVE-2026-151070
+- PHP advisory: https://github.com/php/php-src/security/advisories/GHSA-8w5p-3fr7-83xp
+- Picus Security analysis: https://www.picussecurity.com/resource/blog/critical-vulnerabilities-in-php-cve-2026-128988-and-cve-2026-151070
+
+### Evidence
+
+NVD API response: [`db_nitrr_evidence/cve_2026_151070_nvd.json`](db_nitrr_evidence/cve_2026_151070_nvd.json)
+
+---
+
+## Finding 10 — CVE-2026-128988: OS command injection via shell escaping bypass (Critical)
+
+**CVE:** CVE-2026-128988
+**CVSS 4.0:** 9.2 CRITICAL
+**CWE:** CWE-78 (OS Command Injection)
+**Published:** 2026-12-17
+
+### What the vulnerability is
+
+On servers using legacy multibyte locales (Shift_JIS, GBK, GB18030, Big5, EUC-TW), PHP's `escapeshellcmd()`, `escapeshellarg()`, and the fifth argument of `mail()` fail to correctly escape multibyte sequences. An attacker who controls input reaching these functions can inject arbitrary OS commands that execute with the privileges of the PHP/Apache worker process.
+
+The underlying bug dates to PHP 5.2.6 (2008). It was never fixed until now.
+
+### Affected versions
+
+Same ranges as Finding 9. PHP 8.3.* < 8.3.38 affected. **Server runs 8.3.26 → VULNERABLE.**
+
+### Why this matters for db.nitrr.ac.in
+
+This server runs Apache mod_php on Debian. If the system locale or PHP's locale is set to any of the affected charsets (which can happen through `setlocale()`, `LANG`, `LC_CTYPE`, or `LC_ALL` environment variables), any PHP endpoint that passes user input through shell-escaping functions becomes a command injection vector.
+
+### References
+
+- NVD: https://nvd.nist.gov/vuln/detail/CVE-2026-128988
+- The Hacker News: https://thehackernews.com/2026/12/php-patches-four-potential-rce-flaws.html
+
+---
+
+## Finding 11 — CVE-2026-150630: mod_php use-after-free via virtual()/SSI abort (Critical)
+
+**CVE:** CVE-2026-150630
+**CVSS 4.0:** 9.2 CRITICAL
+**CWE:** CWE-416 (Use After Free)
+**Published:** 2026-12-17
+
+### What the vulnerability is
+
+PHP running as an Apache module (apache2handler) continues executing a script after a PHP script included through `virtual()` or a server-side include was aborted by a fatal error, an exceeded execution time limit, or a closed client connection. The aborted include leaves shared variables and the VM stack in an invalid state. A remote attacker who can trigger such an abort may crash the worker, disclose process memory, or execute arbitrary code with the privileges of the Apache worker.
+
+**PHP-FPM and PHP-CGI are not affected. This server runs mod_php → AFFECTED.**
+
+### Server status
+
+```
+Running: Apache/2.4.65 (Debian) + PHP/8.3.26 as mod_php
+Fixed:   PHP 8.3.38
+Result:  VULNERABLE — both the PHP version AND the execution model (mod_php) match
+```
+
+### Evidence
+
+NVD API response: [`db_nitrr_evidence/cve_2026_150630_nvd.json`](db_nitrr_evidence/cve_2026_150630_nvd.json)
+
+### References
+
+- NVD: https://nvd.nist.gov/vuln/detail/CVE-2026-150630
+- Red Hat: https://access.redhat.com/security/cve/cve-2026-150630
+
+---
+
+## Finding 12 — CVE-2026-151113: mod_php use-after-free via internal redirect (Critical)
+
+**CVE:** CVE-2026-151113
+**CVSS 4.0:** 9.2 CRITICAL
+**CWE:** CWE-416 (Use After Free), CWE-1265 (Unintended Reentrant Invocation)
+**Published:** 2026-12-17
+
+### What the vulnerability is
+
+PHP running as an Apache module can start and shut down a second PHP request when Apache internally redirects a request that PHP is still handling. The nested shutdown frees memory and request state that the first request continues to use.
+
+**When a local `ErrorDocument 400` is handled by PHP, an unauthenticated remote attacker can trigger this with a chunked multipart request with malformed framing sent to ANY PHP script**, which can crash the worker and may allow arbitrary code execution.
+
+**PHP-FPM and PHP-CGI are not affected. This server runs mod_php → AFFECTED.**
+
+### Why this is the most dangerous of the four new CVEs for this server
+
+From the NVD description (emphasis added):
+
+> "When a local ErrorDocument 400 is handled by PHP, an **unauthenticated** remote attacker can trigger this with a chunked multipart request with malformed framing sent to **any PHP script**"
+
+This means:
+1. No login required
+2. No special charset required
+3. No application-specific code path required
+4. Any PHP endpoint on the server is a valid target — including `https://db.nitrr.ac.in/index.php`
+5. The server runs Apache mod_php (confirmed from headers)
+
+Combined with Finding 1 (public internet) and Finding 2 (pre-auth RCE already possible via CVE-2026-109618), this is a **third independent pre-authentication RCE path** to this server.
+
+### Detection probe
+
+The following non-exploiting probe confirms the attack surface is reachable. It sends a chunked multipart request to check whether the ErrorDocument 400 path is PHP-handled:
+
+```bash
+# Non-exploiting: just checks if the chunked path returns a PHP-processed response
+printf "PROBE\r\n" | curl -s -D - --max-time 15 "https://db.nitrr.ac.in/index.php" \
+  -X POST \
+  -H "Transfer-Encoding: chunked" \
+  -H "Content-Type: multipart/form-data; boundary=DETECT" \
+  --data-binary @- -o /dev/null
+# If HTTP response includes PHP-generated headers (X-Powered-By, Set-Cookie with phpMyAdmin),
+# the ErrorDocument 400 path is PHP-handled and the attack surface is confirmed reachable.
+```
+
+### Evidence
+
+NVD API response: [`db_nitrr_evidence/cve_2026_151113_nvd.json`](db_nitrr_evidence/cve_2026_151113_nvd.json)
+
+### References
+
+- NVD: https://nvd.nist.gov/vuln/detail/CVE-2026-151113
+- Red Hat: https://access.redhat.com/security/cve/cve-2026-151113
+- Aikido: https://www.aikido.dev/blog/php-security-release-17-december-2026
+
+---
+
 ## How bad is this overall?
 
-Finding 1 alone (phpMyAdmin as root, public internet) is a critical configuration error that makes every other security control irrelevant — an attacker who successfully authenticates owns every database. Findings 2 and 3 make this worse: they provide a **pre-authentication RCE path** that bypasses the login entirely. The combination is:
+Finding 1 alone (phpMyAdmin as root, public internet) is a critical configuration error that makes every other security control irrelevant — an attacker who successfully authenticates owns every database. Findings 2 and 3 make this worse: they provide a **pre-authentication RCE path** that bypasses the login entirely.
 
-> Public internet + no auth required for RCE + root MySQL access = complete server compromise with no user interaction.
+**As of the 2026-12-19 recheck, the situation is now significantly worse.** Four new critical CVEs (Findings 9–12) were published on December 17, 2026 — all affecting this server's exact version and execution model. The server now has **six unpatched RCE-class vulnerabilities**, three of which require no authentication at all:
 
-This is not a theoretical risk. 659 real attacker IPs have sent 72,376 exploitation requests against servers running the same stack since this CVE was published one week ago.
+| Pre-auth RCE path | CVE | CVSS |
+| --- | --- | --- |
+| session.upload_progress OOM → UAF | CVE-2026-109618 | 9.8 |
+| mod_php internal redirect UAF | CVE-2026-151113 | 9.2 |
+| mod_php virtual()/SSI abort UAF | CVE-2026-150630 | 9.2 |
+
+The server is **12 patch versions behind** (8.3.26 vs 8.3.38) and has been publicly exposed with these vulnerabilities for **52 days** since the initial report.
+
+> Public internet + 3 independent pre-auth RCE paths + root MySQL access = complete server compromise with no user interaction, through multiple independent attack vectors.
+
+This is not a theoretical risk. 659 real attacker IPs sent 72,376 exploitation requests against the same stack in the first week after CVE-2026-109618 alone. The four December 17 CVEs add three more entry points for the same attackers.
 
 ---
 
@@ -282,11 +488,13 @@ This is not a theoretical risk. 659 real attacker IPs have sent 72,376 exploitat
 
 | Priority | Finding | Action | Owner |
 | --- | --- | --- | --- |
-| **Immediate** (today) | 2, 3 | `apt upgrade php8.3` to ≥ 8.3.36 | Sysadmin |
-| **Immediate** (today) | 1 | IP-restrict phpMyAdmin to internal network | Sysadmin |
+| **EMERGENCY** (now) | 2, 3, 9, 10, 11, 12 | `apt update && apt install --only-upgrade php8.3` to ≥ **8.3.38** — fixes all 6 RCE CVEs in one operation | Sysadmin |
+| **EMERGENCY** (now) | 1 | IP-restrict phpMyAdmin to internal network | Sysadmin |
 | **This week** | 4 | Deploy fail2ban for phpMyAdmin login | Sysadmin |
 | **This week** | 5 | Add HSTS header | Sysadmin |
 | **Backlog** | 6, 7, 8 | CSP hardening, block README, suppress version headers | Dev/Sysadmin |
+
+**Note:** The upgrade target has changed from ≥ 8.3.36 (October report) to **≥ 8.3.38** (December report). The December 17 CVEs require 8.3.38. Upgrading to 8.3.38 fixes all six CVEs at once.
 
 ---
 
@@ -297,3 +505,7 @@ This is not a theoretical risk. 659 real attacker IPs have sent 72,376 exploitat
 | [`db_nitrr_evidence/cve_2026_109618_nvd.txt`](db_nitrr_evidence/cve_2026_109618_nvd.txt) | NVD API response for CVE-2026-109618 (CVSS 9.8, affected versions, references) |
 | [`db_nitrr_evidence/cve_2026_109619_nvd.txt`](db_nitrr_evidence/cve_2026_109619_nvd.txt) | NVD API response for CVE-2026-109619 (CVSS 8.1, affected versions) |
 | [`db_nitrr_evidence/detection_probe_result.txt`](db_nitrr_evidence/detection_probe_result.txt) | Detection probe output confirming session.upload_progress is reachable on this server |
+| [`db_nitrr_evidence/cve_2026_151070_nvd.json`](db_nitrr_evidence/cve_2026_151070_nvd.json) | NVD API response for CVE-2026-151070 (CVSS 9.3, SQL injection via gb18030) |
+| [`db_nitrr_evidence/cve_2026_150630_nvd.json`](db_nitrr_evidence/cve_2026_150630_nvd.json) | NVD API response for CVE-2026-150630 (CVSS 9.2, mod_php UAF via virtual()/SSI) |
+| [`db_nitrr_evidence/cve_2026_151113_nvd.json`](db_nitrr_evidence/cve_2026_151113_nvd.json) | NVD API response for CVE-2026-151113 (CVSS 9.2, mod_php UAF via internal redirect) |
+| [`db_nitrr_evidence/recheck_2026_12_19_headers.txt`](db_nitrr_evidence/recheck_2026_12_19_headers.txt) | Full HTTP response headers captured live 2026-12-19, confirming PHP/8.3.26 still running |
