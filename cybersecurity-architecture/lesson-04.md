@@ -13,6 +13,7 @@
       - [User Identity Token](#user-identity-token)
       - [Authentication Protocols](#authentication-protocols)
     - [OAuth 2.0](#oauth-20)
+      - [JWT (JSON Web Token)](#jwt-json-web-token)
 
 ---
 
@@ -384,3 +385,22 @@ flowchart TD
   ```
 
   ![](../imgs/oauth-flow-1080p.gif)
+
+>[!NOTE]
+>- In order for OAuth 2.0 to work, the Client Application/Resource Server must be registered with the Authorization Server or Authorization Server must be familiar with resource server.
+>- The Process is called `App Registration`. The Resource Server comes to authorization server and registers itself.
+>- The Access Token is a short-lived token that is used to access the protected resource provided by the Authorization Server to access the Resource Server.
+
+#### JWT (JSON Web Token)
+
+- The access token is usually a JWT (JSON Web Token), which contains the data the server needs in order to authenticate the user.
+
+- JWT is a compact, URL-safe means of representing claims to be transferred between two parties. The claims in a JWT are encoded as a JSON object that is used as the payload of a JSON Web Signature (JWS) structure or as the plaintext of a JSON Web Encryption (JWE) structure, enabling the claims to be digitally signed or integrity protected with a Message Authentication Code (MAC) and/or encrypted.
+
+- The JWT consists of three parts:
+
+  - Header: The header typically consists of two parts: the type of the token (JWT) and the signing algorithm being used, such as HMAC SHA256 or RSA.
+
+  - Payload: The payload contains the claims. Claims are statements about an entity (typically, the user) and additional data. There are three types of claims: registered, public, and private claims.
+
+  - Signature: To create the signature part you have to take the encoded header, the encoded payload, a secret, the algorithm specified in the header, and sign that.
