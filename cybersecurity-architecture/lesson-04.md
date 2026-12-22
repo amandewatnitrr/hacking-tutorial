@@ -393,6 +393,8 @@ flowchart TD
 
 #### JWT (JSON Web Token)
 
+![](../imgs/jwt-train-4k.gif)
+
 - The access token is usually a JWT (JSON Web Token), which contains the data the server needs in order to authenticate the user.
 
 - JWT is a compact, URL-safe means of representing claims to be transferred between two parties. The claims in a JWT are encoded as a JSON object that is used as the payload of a JSON Web Signature (JWS) structure or as the plaintext of a JSON Web Encryption (JWE) structure, enabling the claims to be digitally signed or integrity protected with a Message Authentication Code (MAC) and/or encrypted.
@@ -401,6 +403,38 @@ flowchart TD
 
   - Header: The header typically consists of two parts: the type of the token (JWT) and the signing algorithm being used, such as HMAC SHA256 or RSA.
 
-  - Payload: The payload contains the claims. Claims are statements about an entity (typically, the user) and additional data. There are three types of claims: registered, public, and private claims.
+    ```json
+    {
+      "alg": "HS256",
+      "typ": "JWT"
+    }
+    ```
+
+  - Payload: The payload contains the claims. Claims are statements about an entity (typically, the user) and additional data. In simple words data about the user. There are three types of claims: registered, public, and private claims.
+
+    ```json
+    {
+      "sub": "1234567890",
+      "name": "John Doe",
+      "iat": 1516239022
+    }
+    ```
 
   - Signature: To create the signature part you have to take the encoded header, the encoded payload, a secret, the algorithm specified in the header, and sign that.
+
+    ```json
+    HMACSHA256(
+      base64UrlEncode(header) + "." +
+      base64UrlEncode(payload),
+      secret)
+    ```
+
+- The 3 parts of JWT are encoded using Base64 Encoding Algorithm, and concatenated with a dot (.) separator. The resulting string is the JWT, which can be used for authentication and authorization purposes. It looks like this:
+
+  ```json
+  eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+  ```
+
+- You might be thinking what the REST API has to do with JWT. Well, REST APIs are stateless, and they don't maintain any session state on the server side. So, when a client makes a request to a REST API, it needs to provide some form of authentication to prove its identity. This is where JWT comes in.
+
+- JWT is sent with `Authorization: bearer <token>` header in the HTTP request to the REST API. The REST API can then verify the JWT and extract the user information from it, allowing it to authenticate and authorize the request. It can also be sent in body or request parameter but is not recommended as it can be logged in server logs or browser history, and can be intercepted by attackers. So, it's recommended to send JWT in the Authorization header.
