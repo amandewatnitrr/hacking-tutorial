@@ -18,6 +18,8 @@
     - [Principle of Least Privilege (PoLP)](#principle-of-least-privilege-polp)
     - [RBAC(Role-Based Access Control)](#rbacrole-based-access-control)
   - [Secure Communication](#secure-communication)
+    - [SSL (Secure Sockets Layer)](#ssl-secure-sockets-layer)
+    - [TLS (Transport Layer Security)](#tls-transport-layer-security)
 
 ---
 
@@ -765,4 +767,38 @@ flowchart TD
 
 - We need this to make sure that, sensisitive data is not leaked to unauthorized parties, and to prevent MITM (Man-in-the-Middle) attacks, where an attacker intercepts and modifies the data being transmitted between the client and server.
 
-- 
+- To avoid this, there are mainly 3 protcols that are used to secure communication:
+
+  - **HTTPS (Hypertext Transfer Protocol Secure)**: HTTPS is an extension of HTTP that uses SSL/TLS to encrypt the data transmitted between the client and server. It ensures that the data remains confidential and cannot be intercepted or modified by unauthorized parties. HTTPS is widely used for secure communication on the web, and it is recommended to use HTTPS for all web applications.
+
+  - **SSL (Secure Sockets Layer)**: SSL is a cryptographic protocol that provides secure communication over a network. It encrypts the data transmitted between the client and server, ensuring that it remains confidential and cannot be intercepted or modified by unauthorized parties. SSL is commonly used for secure communication on the web, but it has been largely replaced by TLS.
+
+  - **TLS (Transport Layer Security)**: TLS is the successor to SSL and provides enhanced security features. It encrypts the data transmitted between the client and server, ensuring that it remains confidential and cannot be intercepted or modified by unauthorized parties. TLS is widely used for secure communication on the web and is recommended for all web applications.
+
+### SSL (Secure Sockets Layer)
+
+- It was developed by Netscape in 1994 to secure communication over the internet. SSL uses a combination of symmetric and asymmetric encryption to provide confidentiality, integrity, and authenticity of data transmitted between clients and servers.
+
+- It has 3 versions: SSL 1.0, SSL 2.0, and SSL 3.0. SSL 1.0 was never released to the public due to security flaws, while SSL 2.0 and SSL 3.0 were widely used but are now considered insecure and deprecated.
+
+- It is not in use anymore, and has been replaced by TLS (Transport Layer Security) which is a more secure and efficient protocol for secure communication over the internet.
+
+### TLS (Transport Layer Security)
+
+- TLS is the successor to SSL and provides enhanced security features. It encrypts the data transmitted between the client and server, ensuring that it remains confidential and cannot be intercepted or modified by unauthorized parties. TLS is widely used for secure communication on the web and is recommended for all web applications.
+
+- It's first version was TLS 1.0, which was released in 1999 as an upgrade to SSL 3.0. Since then, several versions of TLS have been released, with the latest version being TLS 1.3, which was released in 2018.
+
+- TLS uses symmetric cryptography to encrypt the data transmitted between the client and server, ensuring that it remains confidential and cannot be intercepted or modified by unauthorized parties. It also uses asymmetric encryption to establish a secure connection between the client and server, ensuring that the data is transmitted securely.
+
+- Unique keys are generated for each session, which ensures that even if an attacker intercepts the data, they will not be able to decrypt it without the session key. This provides an additional layer of security and protects against eavesdropping and tampering.
+
+- It uses shared keys to encrypt the data transmitted between the client and server, ensuring that it remains confidential and cannot be intercepted or modified by unauthorized parties. The shared keys are generated during the TLS handshake process, which establishes a secure connection between the client and server.
+
+- Parties are authenticated using Public Key Infrastructure (PKI) and digital certificates, which ensures that the data is transmitted securely and cannot be intercepted or modified by unauthorized parties. The digital certificates are issued by trusted Certificate Authorities (CAs) and contain information about the identity of the parties involved in the communication.
+
+- Also, the messages transmitted includes a Message Authentication Code (MAC), which ensures that the data has not been tampered with during transmission. The MAC is generated using a cryptographic hash function and is included in the message, allowing the recipient to verify the integrity of the data.
+
+- Secure communication is out of the scope of this architecture course, but it is important to understand the basics of secure communication and the protocols used to secure data in transit. In the next lesson, we will discuss about Secure Communication in detail, and how to implement it in your applications.
+
+- As a cybersecurity architect, secure communication must not affect the architecutre. It should have negligible affect on the performance and the availability of the system. It should be implemented in such a way that it does not introduce any new vulnerabilities or attack vectors. It should be implemented in a way that it is easy to maintain and update, and it should be compatible with existing systems and protocols. Make sure the secure protocols are in place.
