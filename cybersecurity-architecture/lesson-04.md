@@ -14,6 +14,10 @@
       - [Authentication Protocols](#authentication-protocols)
     - [OAuth 2.0](#oauth-20)
       - [JWT (JSON Web Token)](#jwt-json-web-token)
+  - [Authorization](#authorization)
+    - [Principle of Least Privilege (PoLP)](#principle-of-least-privilege-polp)
+    - [RBAC(Role-Based Access Control)](#rbacrole-based-access-control)
+  - [Secure Communication](#secure-communication)
 
 ---
 
@@ -438,3 +442,327 @@ flowchart TD
 - You might be thinking what the REST API has to do with JWT. Well, REST APIs are stateless, and they don't maintain any session state on the server side. So, when a client makes a request to a REST API, it needs to provide some form of authentication to prove its identity. This is where JWT comes in.
 
 - JWT is sent with `Authorization: bearer <token>` header in the HTTP request to the REST API. The REST API can then verify the JWT and extract the user information from it, allowing it to authenticate and authorize the request. It can also be sent in body or request parameter but is not recommended as it can be logged in server logs or browser history, and can be intercepted by attackers. So, it's recommended to send JWT in the Authorization header.
+
+## Authorization
+
+![](../imgs/1758555913113.gif)
+
+>[!IMPORTANT]
+> Authorization is the process of determining what resources and actions an authenticated user, device, or system is allowed to access. It ensures that only authorized entities can perform specific actions or access sensitive data.
+
+- With authorization, we mainly aim to protect against Disclosure and Alteration of data. It is important to ensure that only authorized entities can access sensitive data and perform specific actions, and that they are granted the appropriate level of access based on their roles and permissions.
+
+### Principle of Least Privilege (PoLP)
+
+![](../imgs/least-privilege-4k.gif)
+
+>[!NOTE]
+> Authorization is based on the Principle of Least Privilege (PoLP), which states that users, devices, or systems should be granted the minimum level of access necessary to perform their tasks. This helps to reduce the risk of unauthorized access and potential security breaches.
+
+- There are 2 types of authorization:
+
+  - **Action Authorization:** Determines what actions an authenticated user, device, or system is allowed to perform on specific resources. For example, a user may be authorized to read data from a database but not to modify or delete it.
+
+  - **Data Authorization:** Determines what data an authenticated user, device, or system is allowed to access. For example, a user may be authorized to access only their own records in a database but not the records of other users.
+
+### RBAC(Role-Based Access Control)
+
+![](../imgs/rbac-hotel-4k.gif)
+
+- With RBAC, we have 3 main elements:
+
+  - **Users:** The individuals or entities that require access to resources. Users can be assigned to one or more roles based on their responsibilities and job functions.
+
+  - **Roles:** A collection of permissions that define what actions a user can perform and what resources they can access. Roles are typically based on job functions or responsibilities within an organization.
+
+  - **Authorizations**: The process of granting or denying access to resources based on the user's assigned roles and permissions. When a user attempts to access a resource, the system checks their assigned roles and determines whether they have the necessary permissions to perform the requested action.
+
+- Let's understand this with an example:
+
+  - Consider a **Hotel Management System (HMS)** used by hotel staff and by guests through the hotel's website/app. Every person logs in first (authentication), and then the HMS decides what each one can see and do (authorization).
+
+    **Step 1: Separate the 3 RBAC elements**
+
+    | Element | What it is in the hotel | How often it changes | Example |
+    | --- | --- | --- | --- |
+    | **User** | A real person with a login account | Often (staff join/leave, new guests every day) | Bob (employee ID `E-102`), Frank (guest ID `G-5531`) |
+    | **Role** | A job function or responsibility | Rarely (only when the hotel restructures) | `Receptionist`, `Housekeeping`, `Guest` |
+    | **Authorization (Permission)** | One allowed action on one resource, written as `resource:action` | When business rules change | `booking:update`, `room_status:update`, `refund:approve` |
+
+    >[!TIP]
+    > Users are **never** given permissions directly. Users get **roles**, and roles carry **permissions**. When Bob resigns, the admin removes one user→role link. When a new receptionist joins, the admin assigns one role, and they get every receptionist permission at once.
+
+    **Step 2: Map users to roles, and roles to permissions**
+
+    ```mermaid
+    flowchart LR
+        subgraph USERS["USERS (who)"]
+            direction TB
+            alice["Alice"]
+            bob["Bob"]
+            grace["Grace"]
+            carol["Carol"]
+            erin["Erin"]
+            frank["Frank<br/>(hotel guest)"]
+        end
+
+        subgraph ROLES["ROLES (job function)"]
+            direction TB
+            MGR["Hotel Manager"]
+            REC["Receptionist"]
+            HK["Housekeeping"]
+            ACC["Accountant"]
+            GST["Guest"]
+        end
+
+        subgraph PERMS["PERMISSIONS (what is allowed)"]
+            direction TB
+            P1["booking: create / read / update / delete<br/>(all bookings)"]
+            P2["booking: create / read / cancel<br/>(own bookings only)"]
+            P3["guest_profile: read / update"]
+            P4["room_status: read / update"]
+            P5["invoice: create / read<br/>payment: collect<br/>refund: request"]
+            P6["invoice: update<br/>refund: approve<br/>report: read"]
+            P7["room_rate: update<br/>staff: manage<br/>audit_log: read"]
+        end
+
+        alice --> MGR
+        bob --> REC
+        grace --> REC
+        grace --> ACC
+        carol --> HK
+        erin --> ACC
+        frank --> GST
+
+        MGR --> P1
+        MGR --> P6
+        MGR --> P7
+        REC --> P1
+        REC --> P3
+        REC --> P5
+        HK --> P4
+        ACC --> P6
+        GST --> P2
+
+        classDef user fill:#1e293b,stroke:#38bdf8,color:#e2e8f0
+        classDef role fill:#3b0764,stroke:#c084fc,color:#f5f3ff
+        classDef perm fill:#064e3b,stroke:#34d399,color:#ecfdf5
+        class alice,bob,grace,carol,erin,frank user
+        class MGR,REC,HK,ACC,GST role
+        class P1,P2,P3,P4,P5,P6,P7 perm
+    ```
+
+    - Notice the relationships are **many-to-many**:
+      - One role, many users: Bob **and** Grace are both `Receptionist`.
+      - One user, many roles: Grace works the front desk in the morning and does the accounts in the evening, so she has `Receptionist` **and** `Accountant`. Her effective permissions are the **union** of both roles.
+
+    **Step 3: The permission matrix (who can do what)**
+
+    > `C` = Create, `R` = Read, `U` = Update, `D` = Delete/Cancel, `—` = No access, **(own)** = only records that belong to that user.
+
+    | Resource | Hotel Manager | Receptionist | Housekeeping | Accountant | Guest |
+    | --- | :---: | :---: | :---: | :---: | :---: |
+    | Room availability | R | R | R | — | R |
+    | Bookings | C R U D | C R U D | — | R | C R D **(own)** |
+    | Guest profile (name, phone, ID proof) | R | R U | — | — | R U **(own)** |
+    | Room status (clean / dirty / maintenance) | R U | R | R U | — | — |
+    | Invoices | R | C R | — | R U | R **(own)** |
+    | Payments | R | C (collect at desk) | — | R | C (pay own bill) |
+    | Refunds | Approve | Request | — | Approve | — |
+    | Room rates & discounts | R U | R | — | R | R (public rates) |
+    | Staff records | C R U D | — | — | R (payroll) | — |
+    | Financial reports | R | — | — | C R | — |
+    | Audit logs | R | — | — | R | — |
+
+    - How the **Principle of Least Privilege** shows up in this matrix:
+      - **Housekeeping** only needs to know which room is dirty and which is clean. They see `Room 305: Dirty`, **not** the guest's name, phone number or passport scan.
+      - **Receptionist** can *request* a refund but cannot *approve* it. **Accountant** approves it. Splitting one task between two people like this is called **Separation of Duties** (also called the *maker-checker* rule), and it stops a single insider from refunding money to themselves.
+      - **Accountant** can read bookings to match them against payments, but cannot change them.
+      - **Guest** gets the same kind of actions as the receptionist on bookings, but only on their **own** data.
+      - **Audit logs** cannot be updated or deleted by anyone, not even the Manager. They are append-only, so nobody can cover their tracks.
+
+    **Step 4: How the HMS makes the decision**
+
+    - Every request goes through the same checks. This is where the 2 types of authorization from above come in: first **Action Authorization** (*is this role allowed to do this action at all?*), then **Data Authorization** (*is this user allowed to do it on this specific record?*).
+
+    ```mermaid
+    flowchart TD
+        A["Request arrives<br/>PATCH /api/bookings/BK-1042<br/>Authorization: Bearer JWT"] --> B{"Is the token valid?<br/>signature + expiry"}
+        B -- No --> X1["401 Unauthorized<br/>(authentication failed)"]
+        B -- Yes --> C["Read user ID and roles<br/>from the token claims"]
+        C --> D{"ACTION AUTHORIZATION<br/>Does any of the user's roles<br/>grant booking:update?"}
+        D -- No --> X2["403 Forbidden"]
+        D -- Yes --> E{"DATA AUTHORIZATION<br/>Is BK-1042 inside the<br/>user's data scope?"}
+        E -- No --> X3["403 Forbidden<br/>(or 404 to hide that it exists)"]
+        E -- Yes --> F["Allowed: update booking"]
+        F --> G[("Audit log")]
+        X2 --> G
+        X3 --> G
+
+        classDef deny fill:#7f1d1d,stroke:#f87171,color:#fef2f2
+        classDef allow fill:#064e3b,stroke:#34d399,color:#ecfdf5
+        classDef check fill:#1e293b,stroke:#38bdf8,color:#e2e8f0
+        class X1,X2,X3 deny
+        class F allow
+        class B,D,E check
+    ```
+
+    - Denied requests are logged too. A housekeeping account that suddenly makes 200 requests to `/api/guests` is a strong sign of a stolen account or a curious insider.
+
+    **Step 5: Walk through real requests**
+
+    | # | User (Role) | What they try to do | Action check | Data check | Result |
+    | --- | --- | --- | --- | --- | --- |
+    | 1 | Bob (Receptionist) | Extend checkout of booking `BK-1042` by one night | `booking:update` ✅ | All bookings ✅ | ✅ **Allowed** |
+    | 2 | Carol (Housekeeping) | Mark Room 305 as `Clean` | `room_status:update` ✅ | Not needed | ✅ **Allowed** |
+    | 3 | Carol (Housekeeping) | View the phone number of the guest in Room 305 | `guest_profile:read` ❌ | Not reached | ❌ **403 Forbidden** |
+    | 4 | Frank (Guest) | View his own booking `BK-1042` | `booking:read` (own) ✅ | Owner is Frank ✅ | ✅ **Allowed** |
+    | 5 | Frank (Guest) | Change the URL to `/api/bookings/BK-1043` (another guest's booking) | `booking:read` (own) ✅ | Owner is **not** Frank ❌ | ❌ **403 / 404** |
+    | 6 | Bob (Receptionist) | Approve a ₹8,000 refund | `refund:approve` ❌ (he can only request) | Not reached | ❌ **403**, sent to an Accountant |
+    | 7 | Grace (Receptionist + Accountant) | Approve the refund **she herself** requested | `refund:approve` ✅ (from Accountant role) | Separation of Duties rule: requester must not be approver ❌ | ❌ **Denied** |
+    | 8 | Erin (Accountant) | Lower the weekend room rate | `room_rate:update` ❌ | Not reached | ❌ **403 Forbidden** |
+    | 9 | Alice (Hotel Manager) | Lower the weekend room rate | `room_rate:update` ✅ | Not needed | ✅ **Allowed** |
+
+    - Request 5 is the most important one for us as security people. Frank passes the action check, because guests *are* allowed to read bookings. If the developer forgets the **data** check, Frank can read every guest's booking by changing the ID in the URL. This bug is called **IDOR (Insecure Direct Object Reference)**, and it is part of **Broken Access Control**, the #1 risk in the OWASP Top 10.
+
+    ```mermaid
+    sequenceDiagram
+        autonumber
+        actor F as Frank (Guest)
+        participant API as HMS API
+        participant PE as Policy Engine
+        participant DB as Bookings DB
+
+        F->>API: GET /api/bookings/BK-1042<br/>Bearer JWT (sub=G-5531, roles=[guest])
+        API->>DB: Fetch BK-1042
+        DB-->>API: owner_id = G-5531
+        API->>PE: Can G-5531 [guest] do booking:read on BK-1042?
+        PE-->>API: ALLOW (role grants booking:read:own, owner matches)
+        API-->>F: 200 OK + booking details
+
+        F->>API: GET /api/bookings/BK-1043<br/>(same token, ID changed by hand)
+        API->>DB: Fetch BK-1043
+        DB-->>API: owner_id = G-7810
+        API->>PE: Can G-5531 [guest] do booking:read on BK-1043?
+        PE-->>API: DENY (role allows own bookings only, owner does not match)
+        API-->>F: 404 Not Found
+        Note over API,PE: Without the owner check,<br/>this would return another guest's name, dates and phone number (IDOR)
+    ```
+
+    **Step 6: The same rules in code**
+
+    ```python
+    # Roles -> permissions. Users are never listed here.
+    ROLE_PERMISSIONS = {
+        "manager": {
+            "room:read", "booking:create", "booking:read", "booking:update", "booking:delete",
+            "guest_profile:read", "room_status:read", "room_status:update",
+            "invoice:read", "payment:read", "refund:approve", "room_rate:read", "room_rate:update",
+            "staff:create", "staff:read", "staff:update", "staff:delete",
+            "report:read", "audit_log:read",
+        },
+        "receptionist": {
+            "room:read", "booking:create", "booking:read", "booking:update", "booking:delete",
+            "guest_profile:read", "guest_profile:update", "room_status:read",
+            "invoice:create", "invoice:read", "payment:create", "refund:request", "room_rate:read",
+        },
+        "housekeeping": {"room:read", "room_status:read", "room_status:update"},
+        "accountant": {
+            "booking:read", "invoice:read", "invoice:update", "payment:read",
+            "refund:approve", "room_rate:read", "staff:read",
+            "report:create", "report:read", "audit_log:read",
+        },
+        "guest": {
+            "room:read", "room_rate:read",
+            "booking:create:own", "booking:read:own", "booking:delete:own",
+            "guest_profile:read:own", "guest_profile:update:own",
+            "invoice:read:own", "payment:create:own",
+        },
+    }
+
+    # Users -> roles. This is the only part that changes when staff join or leave.
+    USER_ROLES = {
+        "alice": ["manager"],
+        "bob":   ["receptionist"],
+        "grace": ["receptionist", "accountant"],
+        "carol": ["housekeeping"],
+        "erin":  ["accountant"],
+        "G-5531": ["guest"],  # Frank
+    }
+
+
+    def is_authorized(user_id, permission, record=None):
+        # Effective permissions = union of all the user's roles
+        granted = set()
+        for role in USER_ROLES.get(user_id, []):
+            granted |= ROLE_PERMISSIONS[role]
+
+        # 1. Action authorization, unrestricted: e.g. a receptionist reads ANY booking
+        if permission in granted:
+            return True
+
+        # 2. Action + data authorization: e.g. a guest reads only THEIR booking
+        if f"{permission}:own" in granted and record is not None:
+            return record["owner_id"] == user_id
+
+        # 3. Anything not explicitly granted is denied (deny by default)
+        return False
+
+
+    def can_approve_refund(user_id, refund):
+        # Separation of Duties sits on top of RBAC
+        return is_authorized(user_id, "refund:approve") and refund["requested_by"] != user_id
+
+
+    is_authorized("bob", "booking:update")                              # True
+    is_authorized("carol", "guest_profile:read")                        # False
+    is_authorized("G-5531", "booking:read", {"owner_id": "G-5531"})     # True
+    is_authorized("G-5531", "booking:read", {"owner_id": "G-7810"})     # False, IDOR blocked
+    can_approve_refund("grace", {"requested_by": "grace"})              # False
+    ```
+
+>[!IMPORTANT]
+>- **Deny by default:** if a permission is not explicitly granted to one of the user's roles, the answer is **no**.
+>- **Check on the server, on every request:** hiding the "Approve Refund" button from a receptionist in the UI is not authorization. An attacker can send the API request directly with Burp Suite or `curl`.
+>- **Check both the action and the data:** `booking:read` alone is not enough. The server must also confirm that the booking belongs to the user, or IDOR follows.
+>- **Watch for role explosion:** RBAC works well while there are a few clear job functions. If the hotel starts needing rules like "receptionists of the Goa branch, only during their shift", plain roles stop scaling. That is where **ABAC (Attribute-Based Access Control)** comes in, which decides using attributes such as branch, time and shift.
+
+- So, the questions that might arise in your mind is where are the roles managed?? Well, this can happen in one of the 2 places.
+
+  - In Authentication Engine: In this case, the Authentication Engine manages the roles and permissions, and the Software Component queries the Authentication Engine for the roles and permissions of the authenticated user. This approach has the advantage of centralizing the management of roles and permissions, but it also adds complexity to the system, since the Software Component needs to query the Authentication Engine for every request. Basically, User Groups in Active Directory are used to manage roles and permissions.
+
+    The only thing that must not be forgotten in this is case is the user token must contain the roles and permissions of the authenticated user, so that the Software Component can make authorization decisions without having to query the Authentication Engine for every request.
+
+  - In Software Component: In this case, the Software Component manages the roles and permissions, and the Authentication Engine only authenticates the user. This approach has the advantage of simplicity, since the Software Component does not need to query the Authentication Engine for every request, but it also has the disadvantage of decentralizing the management of roles and permissions, since each Software Component needs to manage its own roles and permissions. This approach is not preferred.
+
+    The Roles in this case are retrived after reciving the user token from the authentication engine.
+
+- From a Architect's perspective:
+
+  - Decide on Role Management, whether it would be in Authentication Engine or Software Component. If it's in Authentication Engine, then make sure the user token contains the roles and permissions of the authenticated user, so that the Software Component can make authorization decisions without having to query the Authentication Engine for every request. Or, if it's in Software Component, then make sure the Software Component manages the roles and permissions, and the Authentication Engine only authenticates the user.
+
+  - If the roles is part of Software Component, then make sure the Software Component manages the roles and permissions, and the Authentication Engine only authenticates the user. This approach has the advantage of simplicity, since the Software Component does not need to query the Authentication Engine for every request, but it also has the disadvantage of decentralizing the management of roles and permissions, since each Software Component needs to manage its own roles and permissions. The Architect has to design the roles tables, data access etc.
+
+  - Design Authorization Implementation:
+
+    - Recommend libraries and frameworks for action authorization.
+    - Decide and Design Data Authorization Implementation.
+      - Utilize the built-in features of the database management system (DBMS) to enforce data authorization rules. For example, use row-level security (RLS) or access control lists (ACLs) to restrict access to specific rows or columns in a table based on the user's roles and permissions.
+      - Self Develop a custom authorization layer in the application code that checks the user's roles and permissions against the requested data before allowing access. This can be done by implementing middleware or interceptors that perform authorization checks before executing the requested action.
+
+## Secure Communication
+
+- Secure communication means data in transit is protected from eavesdropping, tampering, and impersonation. It ensures that the data exchanged between clients and servers remains confidential and maintains its integrity.
+
+- When you work in cybersecurity, you will come across the term, `Data in Transit` and `Data at Rest`. Data in Transit refers to data that is being transmitted over a network, while Data at Rest refers to data that is stored on a device or server. Both types of data need to be protected, but the methods of protection may differ.
+
+- For example, we make a REST API call let's say /profile/<USER_ID> to get the profile of a user, the data is fetched from the database, and returns it to the client. Now, here we have to protect the data in transit which is the data of the user profile being transmitted over the network.
+
+- He, we have to ensure:
+
+  - Confidentiality
+  - Data Consistency/Integrity
+
+- We need this to make sure that, sensisitive data is not leaked to unauthorized parties, and to prevent MITM (Man-in-the-Middle) attacks, where an attacker intercepts and modifies the data being transmitted between the client and server.
+
+- 
